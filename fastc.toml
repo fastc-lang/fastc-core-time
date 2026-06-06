@@ -1,0 +1,4 @@
+[package]
+name = "fastc-core-time"
+version = "0.1.0"
+type = "library"

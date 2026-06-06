@@ -1,0 +1,51 @@
+// fastc-core-time — wall-clock time and ISO 8601 helpers for fastC.
+//
+// This is the public source of `mod time`. v1.0 ships the same
+// surface in the fastC compiler's built-in prelude, so until the
+// `fastc add` flow lands (stage 1.7's vendor-package consumption
+// path) this file is documentation + a stable home for the API.
+//
+// Surface:
+//
+//   use time::now;             // (cap: ref(CapTimeRead)) -> i64
+//   use time::now_ms;          // (cap: ref(CapTimeRead)) -> i64
+//   use time::format_iso8601;  // (epoch_secs: i64) -> Str
+//   use time::parse_iso8601;   // (s: Str) -> opt(i64)
+//
+//   use time::Duration;
+//   use time::Duration::from_secs;    // (s: i64)  -> Duration
+//   use time::Duration::from_millis;  // (ms: i64) -> Duration
+//
+// Capability policy:
+//
+//   `now` and `now_ms` read the system clock and require a
+//   `ref(CapTimeRead)` token. Wall-clock access is a side channel
+//   the compiler treats as observable I/O.
+//
+//   `format_iso8601`, `parse_iso8601`, and the `Duration::*`
+//   constructors are pure — value-in / value-out, no ambient
+//   state, no capability required.
+//
+// Format details:
+//
+//   `format_iso8601` emits RFC 3339 in UTC:
+//       YYYY-MM-DDTHH:MM:SSZ
+//
+//   `parse_iso8601` accepts the same shape and the common offset
+//   forms (`+HH:MM`, `-HH:MM`). Any malformed byte yields `None`
+//   rather than a defaulted value.
+//
+// Clock semantics:
+//
+//   `now` returns whole epoch seconds; `now_ms` returns epoch
+//   milliseconds at the same instant. Both clamp negative system
+//   clocks to `0` so downstream `i64` math stays sane on broken
+//   hosts. Monotonic-clock access is deferred — open an issue if
+//   you need it before stage 1.8.
+
+// The implementation currently lives in the fastC prelude
+// (crates/fastc/src/prelude.rs `mod time { ... }`). Pulling it
+// inline here is a packaging task scheduled alongside the
+// `fastc add` vendor-consumption flow. The public API is final
+// — only the *where the bytes live* changes when this repo
+// becomes installable.

@@ -1,9 +1,8 @@
 // fastc-core-time — wall-clock time and ISO 8601 helpers for fastC.
 //
-// This is the public source of `mod time`. v1.0 ships the same
-// surface in the fastC compiler's built-in prelude, so until the
-// `fastc add` flow lands (stage 1.7's vendor-package consumption
-// path) this file is documentation + a stable home for the API.
+// STATUS: no code in this file. Only `time::now` is implemented, in the fastC
+// compiler's built-in prelude (crates/fastc/src/prelude.rs). The rest of the
+// surface below is planned (fastC#72, fastC#65).
 //
 // Surface:
 //
@@ -43,9 +42,7 @@
 //   hosts. Monotonic-clock access is deferred — open an issue if
 //   you need it before stage 1.8.
 
-// The implementation currently lives in the fastC prelude
-// (crates/fastc/src/prelude.rs `mod time { ... }`). Pulling it
-// inline here is a packaging task scheduled alongside the
-// `fastc add` vendor-consumption flow. The public API is final
-// — only the *where the bytes live* changes when this repo
-// becomes installable.
+// Only `now` is implemented today, in the compiler prelude
+// (crates/fastc/src/prelude.rs `mod time { ... }`). The other functions
+// above are planned (fastC#72). Pulling the code into this repository is a
+// packaging task scheduled alongside the `fastc add` vendor-consumption flow.

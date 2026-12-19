@@ -1,75 +1,75 @@
 # fastc-core-time
 
-Wall-clock time, epoch conversion, and ISO 8601 formatting for [fastC](https://github.com/Skelf-Research/fastc).
+> **Status:** Available today in the fastC compiler's built-in prelude (`use time::*`). This repository will hold the standalone package once the vendor flow lands; it contains no code yet (`src/lib.fc` is comments only, and so is the `v0.1.0` release). Tracking: [fastc-lang/fastC#65](https://github.com/fastc-lang/fastC/issues/65).
+>
+> Only `time::now` exists in the prelude today. `now_ms`, `format_iso8601`, `parse_iso8601` and `Duration` are **not implemented yet** ([fastc-lang/fastC#72](https://github.com/fastc-lang/fastC/issues/72)).
+>
+> *Correction (2026-12-19): earlier versions of this README presented the whole API below as available in the prelude. Only `now` is.*
 
-Part of the fastc-core launch set. **The implementation currently ships
-inside the fastC compiler's built-in prelude** — every fastC v1.0
-program already gets `use time::*` for free. This repository is the
-public home for the module's API and will become installable via
-`fastc add github.com/Skelf-Research/fastc-core-time` once stage 1.7's
-vendor-consumption flow completes the loop.
+Wall-clock time, epoch conversion, and ISO 8601 formatting for [fastC](https://github.com/fastc-lang/fastC).
 
-## Surface
+## Available today (prelude)
 
 ```fc
-use time::now;             // (cap: ref(CapTimeRead)) -> i64 — epoch seconds
-use time::now_ms;          // (cap: ref(CapTimeRead)) -> i64 — epoch milliseconds
+use time::now;   // (c: ref(CapTimeRead)) -> i64: Unix epoch seconds
+```
 
-use time::format_iso8601;  // (epoch_secs: i64) -> Str — RFC 3339 / ISO 8601
-use time::parse_iso8601;   // (s: Str) -> opt(i64) — None on malformed input
+`time::now` wraps libc `time(NULL)` through the runtime's `fc_time_now`.
+It requires a `ref(CapTimeRead)` token, which only `main` can mint via
+`caps::init()` and pass down the call graph.
+
+## Planned API (not implemented yet)
+
+Tracked in [fastc-lang/fastC#72](https://github.com/fastc-lang/fastC/issues/72). None of the following exist in the prelude or in this
+repository; signatures may change before they ship.
+
+```fc
+use time::now_ms;          // (cap: ref(CapTimeRead)) -> i64: epoch milliseconds
+
+use time::format_iso8601;  // (epoch_secs: i64) -> Str: RFC 3339 / ISO 8601
+use time::parse_iso8601;   // (s: Str) -> opt(i64): None on malformed input
 
 use time::Duration;        // struct
 use time::Duration::from_secs;    // (s: i64) -> Duration
 use time::Duration::from_millis;  // (ms: i64) -> Duration
 ```
 
-`now` wraps the prelude's `time::now` and is the canonical entry
-point for epoch seconds. `now_ms` returns the same instant at
-millisecond resolution. Both clamp negative system clocks to `0`
-so downstream `i64` math is monotonic-ish even on broken hosts.
-
-`format_iso8601` emits the RFC 3339 profile of ISO 8601
-(`YYYY-MM-DDTHH:MM:SSZ`, always UTC). `parse_iso8601` accepts the
-same shape plus the common `+HH:MM` / `-HH:MM` offset forms and
-returns `None` rather than a default on any malformed byte.
+The plan: `now_ms` returns the same instant as `now` at millisecond
+resolution. `format_iso8601` emits the RFC 3339 profile of ISO 8601
+(`YYYY-MM-DDTHH:MM:SSZ`, always UTC). `parse_iso8601` accepts the same
+shape plus the common `+HH:MM` / `-HH:MM` offset forms and returns `None`
+rather than a default on any malformed byte.
 
 ## Example
 
+This compiles today against the prelude:
+
 ```fc
 use time::now;
-use time::format_iso8601;
-use io::println;
-use io::print_int;
+use caps::init;
+use io::print_i64;
 use io::put_char;
-use caps::time_read;
 
 fn main() -> i32 {
-    let t: i64 = now(&time_read);
-    print_int(t);
+    let bundle: Caps = init();
+    let t: i64 = now(addr(bundle.time_read));
+    print_i64(t);
     put_char(10);
-    println(format_iso8601(t));
     return 0;
 }
 ```
 
 ## Capability policy
 
-`now` and `now_ms` read the system clock and require a
-`ref(CapTimeRead)` token — wall-clock reads are a side channel
-the compiler treats as observable I/O. `format_iso8601` and
-`parse_iso8601` are pure: they take `i64` / `Str` in and give
-`Str` / `opt(i64)` out with no ambient state, so no capability
-token is required.
-
-`Duration::from_secs` and `Duration::from_millis` are pure
-constructors — value conversion only, no clock access.
+`now` reads the system clock and requires a `ref(CapTimeRead)` token:
+wall-clock reads are a side channel the compiler treats as observable
+I/O. The planned `now_ms` will take the same token. The planned
+`format_iso8601` / `parse_iso8601` and `Duration` constructors are pure
+value conversions and will need no capability token.
 
 ## Status
 
-`v0.1.0 — preview.` API is final; the package becomes a true
-installable via `fastc add` once the consumption flow ships. Until
-then, the same API is available in every fastC v1.0 program via
-the built-in prelude.
+Available in the fastC v1.0 built-in prelude (`use time::*`). This repository contains no code yet: the `v0.1.0` tag and release mark the documented `now` API, not a code release. It becomes an installable package via `fastc add` once the vendor-consumption flow lands ([fastc-lang/fastC#65](https://github.com/fastc-lang/fastC/issues/65)). The planned additions are tracked in [fastc-lang/fastC#72](https://github.com/fastc-lang/fastC/issues/72).
 
 ## License
 

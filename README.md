@@ -1,75 +1,96 @@
 # fastc-core-time
 
-> **Status:** Available today in the fastC compiler's built-in prelude (`use time::*`). This repository will hold the standalone package once the vendor flow lands; it contains no code yet (`src/lib.fc` is comments only, and so is the `v0.1.0` release). Tracking: [fastc-lang/fastC#65](https://github.com/fastc-lang/fastC/issues/65).
+> **Status: shipped in the fastC prelude; this package is a facade over it.** The implementation is `mod time` in the fastC compiler's built-in prelude (since fastC 1.1 (`now` since 1.0)), so every fastC program can already `use time::...;` with no dependency. `src/lib.fc` re-exports that surface (functions that take a capability are thin wrappers) so the package can be added with `fastc add`, pinned by commit and sha256, and imported under its own name. It has no implementation of its own; moving the code into this repository is tracked in [fastc-lang/fastC#65](https://github.com/fastc-lang/fastC/issues/65). CI builds and runs the example against the latest fastC release on every push and weekly.
 >
-> Only `time::now` exists in the prelude today. `now_ms`, `format_iso8601`, `parse_iso8601` and `Duration` are **not implemented yet** ([fastc-lang/fastC#72](https://github.com/fastc-lang/fastC/issues/72)).
->
-> *Correction (2026-12-19): earlier versions of this README presented the whole API below as available in the prelude. Only `now` is.*
+> *Correction (2026-12-20): up to and including the `v0.1.0` tag, `src/lib.fc` in this repository was comments only, and an earlier README described the package as not implemented or as shipping from this repository. 0.2.0 is the first version with code.*
 
-Wall-clock time, epoch conversion, and ISO 8601 formatting for [fastC](https://github.com/fastc-lang/fastC).
+Wall-clock and monotonic time, Duration, ISO 8601 for [fastC](https://github.com/fastc-lang/fastC).
 
-## Available today (prelude)
+## Two ways to use it
 
-```fc
-use time::now;   // (c: ref(CapTimeRead)) -> i64: Unix epoch seconds
+**From the prelude (no dependency).** Works in any fastC program:
+
+```c
+use time::<name>;
 ```
 
-`time::now` wraps libc `time(NULL)` through the runtime's `fc_time_now`.
-It requires a `ref(CapTimeRead)` token, which only `main` can mint via
-`caps::init()` and pass down the call graph.
+**As a package.** Pins the code you depend on and shows its capabilities at `fastc add` time:
 
-## Planned API (not implemented yet)
-
-Tracked in [fastc-lang/fastC#72](https://github.com/fastc-lang/fastC/issues/72). None of the following exist in the prelude or in this
-repository; signatures may change before they ship.
-
-```fc
-use time::now_ms;          // (cap: ref(CapTimeRead)) -> i64: epoch milliseconds
-
-use time::format_iso8601;  // (epoch_secs: i64) -> Str: RFC 3339 / ISO 8601
-use time::parse_iso8601;   // (s: Str) -> opt(i64): None on malformed input
-
-use time::Duration;        // struct
-use time::Duration::from_secs;    // (s: i64) -> Duration
-use time::Duration::from_millis;  // (ms: i64) -> Duration
+```bash
+fastc add https://github.com/fastc-lang/fastc-core-time --name fastc_core_time
 ```
 
-The plan: `now_ms` returns the same instant as `now` at millisecond
-resolution. `format_iso8601` emits the RFC 3339 profile of ISO 8601
-(`YYYY-MM-DDTHH:MM:SSZ`, always UTC). `parse_iso8601` accepts the same
-shape plus the common `+HH:MM` / `-HH:MM` offset forms and returns `None`
-rather than a default on any malformed byte.
+```c
+mod fastc_core_time;
+use fastc_core_time::<name>;
+```
+
+Both run the same code: the package calls into the prelude module. `--name fastc_core_time` is needed on fastC 1.3, where the default dependency name `fastc-core-time` cannot appear in a `mod` line; from fastC 1.4 the default works and is imported as `mod fastc_core_time;`. Do not name the dependency `time`: that collides with the prelude module (`redefinition of 'time'`).
+
+## API
+
+```c
+pub fn now(c: ref(CapTimeRead)) -> i64              // epoch seconds
+pub fn now_ms(c: ref(CapTimeRead)) -> i64           // epoch milliseconds
+pub fn monotonic_ns(c: ref(CapTimeRead)) -> u64     // monotonic clock
+pub fn format_iso8601(epoch_secs: i64) -> Str       // "YYYY-MM-DDTHH:MM:SSZ", years 0000-9999
+pub fn parse_iso8601(s: ref(Str)) -> opt(i64)       // RFC 3339; none on malformed input
+// Duration { ms: i64 } is a prelude type.
+pub fn from_secs(s: i64) -> Duration
+pub fn from_millis(ms: i64) -> Duration
+pub fn as_secs(d: Duration) -> i64
+pub fn as_millis(d: Duration) -> i64
+pub fn duration_add(a: Duration, b: Duration) -> Duration
+pub fn duration_sub(a: Duration, b: Duration) -> Duration
+pub fn between(start_ms: i64, end_ms: i64) -> Duration
+```
+
+## Notes
+
+The three clock reads need `ref(CapTimeRead)`; everything else is pure
+(calendar arithmetic is fastC, not `gmtime`). Not supported: named time
+zones and local time, leap seconds, ISO 8601 basic format, week and
+ordinal dates, and month or year arithmetic on `Duration`.
+
+## Capabilities
+
+The functions that need `CapTimeRead` take it as a `ref(...)` parameter; mint the token in `main` with `caps::init()` and pass it down. These functions are wrappers in `src/lib.fc` rather than re-exports, so `fastc add` finds `CapTimeRead` in the package source and reports it before you approve the dependency.
 
 ## Example
 
-This compiles today against the prelude:
+[`examples/smoke.fc`](examples/smoke.fc), run in a project that added this package (`fastc run`):
 
-```fc
-use time::now;
-use caps::init;
-use io::print_i64;
-use io::put_char;
+```c
+// fastc-core-time smoke test. Prints the epoch in ISO 8601 and exits 0.
+
+mod fastc_core_time;
+
+use fastc_core_time::now;
+use fastc_core_time::monotonic_ns;
+use fastc_core_time::format_iso8601;
+use fastc_core_time::parse_iso8601;
+use fastc_core_time::from_secs;
+use fastc_core_time::as_millis;
 
 fn main() -> i32 {
-    let bundle: Caps = init();
-    let t: i64 = now(addr(bundle.time_read));
-    print_i64(t);
-    put_char(10);
-    return 0;
+    let bundle: Caps = caps::init();
+    let t0: u64 = monotonic_ns(addr(bundle.time_read));
+    let epoch: Str = format_iso8601(cast(i64, 0));
+    str::write_line(addr(epoch));
+    let s: Str = str::from_cstr(cstr("2000-02-29T05:30:00+05:30"));
+    let parsed: i64 = unwrap_or(parse_iso8601(addr(s)), cast(i64, -1));
+    let recent: bool = (now(addr(bundle.time_read)) > cast(i64, 1700000000));
+    let forward: bool = (monotonic_ns(addr(bundle.time_read)) >= t0);
+    if ((parsed == cast(i64, 951782400)) && (recent && (forward && (as_millis(from_secs(cast(i64, 2))) == cast(i64, 2000))))) {
+        return 0;
+    }
+    return 1;
 }
 ```
 
-## Capability policy
+## CI
 
-`now` reads the system clock and requires a `ref(CapTimeRead)` token:
-wall-clock reads are a side channel the compiler treats as observable
-I/O. The planned `now_ms` will take the same token. The planned
-`format_iso8601` / `parse_iso8601` and `Duration` constructors are pure
-value conversions and will need no capability token.
-
-## Status
-
-Available in the fastC v1.0 built-in prelude (`use time::*`). This repository contains no code yet: the `v0.1.0` tag and release mark the documented `now` API, not a code release. It becomes an installable package via `fastc add` once the vendor-consumption flow lands ([fastc-lang/fastC#65](https://github.com/fastc-lang/fastC/issues/65)). The planned additions are tracked in [fastc-lang/fastC#72](https://github.com/fastc-lang/fastC/issues/72).
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) fails if `src/lib.fc` has no code or no public items, installs the latest fastC release (cosign-verified, as in the fastC install docs), type-checks and format-checks `src/lib.fc`, then creates a project with `fastc new`, adds this repository with `fastc add` at the commit under test, and runs `examples/smoke.fc`. It runs on Linux and macOS, on every push and pull request and weekly, so a fastC release that changes the prelude surface breaks this build.
 
 ## License
 

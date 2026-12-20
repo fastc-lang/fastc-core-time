@@ -1,48 +1,42 @@
-// fastc-core-time — wall-clock time and ISO 8601 helpers for fastC.
+// fastc-core-time: Wall-clock and monotonic time, Duration, ISO 8601.
 //
-// STATUS: no code in this file. Only `time::now` is implemented, in the fastC
-// compiler's built-in prelude (crates/fastc/src/prelude.rs). The rest of the
-// surface below is planned (fastC#72, fastC#65).
+// STATUS: a facade over the compiler prelude. The implementation is
+// `mod time` in the fastC compiler's built-in prelude, which every fastC
+// program can already use as `use time::...;` with no dependency.
+// This package exposes that surface under its own module name so it
+// can be added with `fastc add`, pinned by commit and sha256, and
+// checked in CI against each fastC release. Moving the implementation
+// into this repository is tracked in fastc-lang/fastC#65.
 //
-// Surface:
+// Functions that take a capability token are wrappers, not re-exports,
+// so the token appears in this file and `fastc add` reports it.
 //
-//   use time::now;             // (cap: ref(CapTimeRead)) -> i64
-//   use time::now_ms;          // (cap: ref(CapTimeRead)) -> i64
-//   use time::format_iso8601;  // (epoch_secs: i64) -> Str
-//   use time::parse_iso8601;   // (s: Str) -> opt(i64)
+//   fastc add https://github.com/fastc-lang/fastc-core-time --name fastc_core_time
 //
-//   use time::Duration;
-//   use time::Duration::from_secs;    // (s: i64)  -> Duration
-//   use time::Duration::from_millis;  // (ms: i64) -> Duration
-//
-// Capability policy:
-//
-//   `now` and `now_ms` read the system clock and require a
-//   `ref(CapTimeRead)` token. Wall-clock access is a side channel
-//   the compiler treats as observable I/O.
-//
-//   `format_iso8601`, `parse_iso8601`, and the `Duration::*`
-//   constructors are pure — value-in / value-out, no ambient
-//   state, no capability required.
-//
-// Format details:
-//
-//   `format_iso8601` emits RFC 3339 in UTC:
-//       YYYY-MM-DDTHH:MM:SSZ
-//
-//   `parse_iso8601` accepts the same shape and the common offset
-//   forms (`+HH:MM`, `-HH:MM`). Any malformed byte yields `None`
-//   rather than a defaulted value.
-//
-// Clock semantics:
-//
-//   `now` returns whole epoch seconds; `now_ms` returns epoch
-//   milliseconds at the same instant. Both clamp negative system
-//   clocks to `0` so downstream `i64` math stays sane on broken
-//   hosts. Monotonic-clock access is deferred — open an issue if
-//   you need it before stage 1.8.
+//   mod fastc_core_time;
+//   use fastc_core_time::<name>;
 
-// Only `now` is implemented today, in the compiler prelude
-// (crates/fastc/src/prelude.rs `mod time { ... }`). The other functions
-// above are planned (fastC#72). Pulling the code into this repository is a
-// packaging task scheduled alongside the `fastc add` vendor-consumption flow.
+pub use time::from_secs;
+pub use time::from_millis;
+pub use time::as_secs;
+pub use time::as_millis;
+pub use time::duration_add;
+pub use time::duration_sub;
+pub use time::between;
+pub use time::format_iso8601;
+pub use time::parse_iso8601;
+
+/// Seconds since the Unix epoch (system clock; can go backwards).
+pub fn now(c: ref(CapTimeRead)) -> i64 {
+    return time::now(c);
+}
+
+/// Milliseconds since the Unix epoch (system clock; can go backwards).
+pub fn now_ms(c: ref(CapTimeRead)) -> i64 {
+    return time::now_ms(c);
+}
+
+/// CLOCK_MONOTONIC in nanoseconds; never goes backwards within a process.
+pub fn monotonic_ns(c: ref(CapTimeRead)) -> u64 {
+    return time::monotonic_ns(c);
+}

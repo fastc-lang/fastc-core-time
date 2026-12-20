@@ -1,0 +1,25 @@
+// fastc-core-time smoke test. Prints the epoch in ISO 8601 and exits 0.
+
+mod fastc_core_time;
+
+use fastc_core_time::now;
+use fastc_core_time::monotonic_ns;
+use fastc_core_time::format_iso8601;
+use fastc_core_time::parse_iso8601;
+use fastc_core_time::from_secs;
+use fastc_core_time::as_millis;
+
+fn main() -> i32 {
+    let bundle: Caps = caps::init();
+    let t0: u64 = monotonic_ns(addr(bundle.time_read));
+    let epoch: Str = format_iso8601(cast(i64, 0));
+    str::write_line(addr(epoch));
+    let s: Str = str::from_cstr(cstr("2000-02-29T05:30:00+05:30"));
+    let parsed: i64 = unwrap_or(parse_iso8601(addr(s)), cast(i64, -1));
+    let recent: bool = (now(addr(bundle.time_read)) > cast(i64, 1700000000));
+    let forward: bool = (monotonic_ns(addr(bundle.time_read)) >= t0);
+    if ((parsed == cast(i64, 951782400)) && (recent && (forward && (as_millis(from_secs(cast(i64, 2))) == cast(i64, 2000))))) {
+        return 0;
+    }
+    return 1;
+}
